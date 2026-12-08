@@ -34,11 +34,26 @@
   };
 
   /* ── 過期快照標籤 ────────────────────────────────────── */
+  /* 找到面板標題列：優先往上找最近的 .panel 裡的 .panel-head；
+     找不到才退回元素自己（不然 badge 會被插進內容區、下次渲染就被洗掉） */
+  function headOf(el) {
+    if (!el) return null;
+    if (el.querySelector) {
+      const own = el.querySelector('.panel-head');
+      if (own) return own;
+    }
+    const panel = el.closest ? el.closest('.panel') : null;
+    if (panel) {
+      const h = panel.querySelector('.panel-head');
+      if (h) return h;
+    }
+    return el;
+  }
   function badge(panelId, cls, text, title) {
     let el = document.getElementById(panelId);
     if (!el) return;
-    // 找 panel-head 或 panel 本身，插入小標籤（不影響版面）
-    const head = el.querySelector('.panel-head') || el;
+    const head = headOf(el);
+    if (!head) return;
     let b = head.querySelector('.dq-badge[data-dq="' + cls + '"]');
     if (!b) {
       b = document.createElement('span');
@@ -54,7 +69,8 @@
   function clearBadge(panelId, cls) {
     const el = document.getElementById(panelId);
     if (!el) return;
-    const head = el.querySelector('.panel-head') || el;
+    const head = headOf(el);
+    if (!head) return;
     const b = head.querySelector('.dq-badge[data-dq="' + cls + '"]');
     if (b) b.remove();
   }

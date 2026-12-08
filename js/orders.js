@@ -766,7 +766,7 @@
   /* 新舊規則分界：TP1 觸及後停損移「進場 +0.3R」是 2026-11-02 改的（commit e3a2521）。
      在這之前開倉的艙位用舊規則（TP1→保本），之後用新規則（TP1→+0.3R）。
      用 entryTs 切分，因為規則是開倉那一刻就決定的。 */
-  const BE_RULE_TS = 1762622400000;  // 2026-11-02T04:00:00Z（台北 12:00，保險起見取當天中段）
+  const BE_RULE_TS = 1793592000000;  // 2026-11-02T04:00:00Z（台北 12:00，保險起見取當天中段）
   function ruleOf(p) { return p.entryTs >= BE_RULE_TS ? 'new' : 'old'; }
   function ruleStats(list) {
     const closed = list.filter(p => p.exitTs !== null);
