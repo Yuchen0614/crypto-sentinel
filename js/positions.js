@@ -136,9 +136,11 @@
       { label: '共識度最高', b: cons ? cons.coin : '—',
         sub: cons ? ('多 ' + cons.lw + ' / 空 ' + cons.sw + ' · 同向 ' + pc(cons.consensus, 0)) : '規模不足',
         cls: cons ? (cons.lead === 'long' ? 'up' : 'down') : '',
-        title: '在總名目 ≥ $5M 且 ≥ 4 個錢包持有的幣裡，同向錢包占比最高的那個。共識度＝同向錢包數 ÷ 持有該幣的錢包數。' },
+        title: '在總名目 ≥ $5M 且 ≥ 4 個錢包持有的幣裡，同向錢包占比最高的那個。共識度＝同向錢包數 ÷ 持有該幣的錢包數。'
+          + (cons && cons.consensus >= 0.75 ? ' 共識度 ≥75% 屬強共識，若搭配擁擠度低（分散）更可靠；高共識＋高擁擠＝少數大戶主導，翻倉影響大。' : '') },
       { label: '最擁擠', b: crowd ? crowd.coin : '—', sub: crowd ? ('前 3 大占 ' + pc(crowd.crowding, 0)) : '規模不足',
-        cls: '', title: '該幣前 3 大持倉名目占該幣總持倉的比例。越高代表少數幾檔決定這個幣的多空。' },
+        cls: '', title: '該幣前 3 大持倉名目占該幣總持倉的比例。越高代表少數幾檔決定這個幣的多空。'
+          + (crowd && crowd.crowding >= 0.7 ? ' 擁擠度 ≥70%：前 3 大戶一動就影響全市場方向，留意他們的加減倉。' : '') },
       { label: '淨多最強 / 淨空最強', b: top ? top.coin + ' / ' + (bottom ? bottom.coin : '—') : '—',
         sub: top ? (m2(top.net) + ' / ' + m2(bottom.net)) : '—',
         title: '總名目 ≥ $5M 的幣裡，淨名目最大（偏多）與最小（偏空）的兩個幣。' },
@@ -149,6 +151,20 @@
     box.innerHTML = tiles.map(t => '<div class="kpi' + (t.cls ? ' ' + t.cls : '') + '" title="' + esc(t.title) + '">'
       + '<label>' + esc(t.label) + '</label><b class="' + (t.cls || '') + '">' + esc(t.b) + '</b>'
       + '<span class="mini">' + esc(t.sub) + '</span></div>').join('');
+    /* 動態解讀：依當下數字產生 */
+    const tip = $('psInsight');
+    if (tip) {
+      const msgs = [];
+      if (isFinite(st.ratio)) {
+        if (st.ratio >= 0.7) msgs.push('名目加權多頭占 ' + pc(st.ratio, 0) + '：整體偏多，若共識度也高＝順勢；但若擁擠度同時飆高，留意多頭回補壓力');
+        else if (st.ratio <= 0.3) msgs.push('名目加權多頭僅 ' + pc(st.ratio, 0) + '：整體偏空，反彈偏空操作；留意軋空');
+        if (isFinite(st.medRatio) && Math.abs(st.ratio - st.medRatio) > 0.15) {
+          msgs.push('名目加權（' + pc(st.ratio, 0) + '）與錢包中位數（' + pc(st.medRatio, 0) + '）差異大：少數超大戶主導方向，其餘錢包看法不同');
+        }
+      }
+      if (crowd && crowd.crowding >= 0.7) msgs.push(crowd.coin + ' 擁擠度 ' + pc(crowd.crowding, 0) + '：前 3 大主導，他們一翻倉全市場跟著動');
+      tip.textContent = msgs.length ? msgs.join('；') + '。僅供參考，不構成投資建議' : '';
+    }
     const meta = $('psDirMeta');
     if (meta) meta.textContent = '即時輪詢 ' + (st.listTotal || 0) + ' 個大戶錢包 · 共 ' + st.positions + ' 個倉位 · 名目合計 ' + usd(st.total);
     return st;

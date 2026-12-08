@@ -621,6 +621,31 @@
     };
   };
 
+  /* ══ 動態解讀：依當下數字產生一句可操作的解讀（不是寫死的說明書）══ */
+  C.insight = function (a) {
+    if (!a) return null;
+    const parts = [];
+    /* ① 四象限解讀（看 ΔOI 與 Δ價的組合） */
+    if (a.qw && a.quad.k !== 'flat' && a.quad.k !== 'na') {
+      const o = a.qw.o.v.toFixed(1), p = a.qw.p.v.toFixed(2);
+      if (a.quad.k === 'newlong') parts.push('OI ' + (o > 0 ? '+' : '') + o + '%＋價漲 ' + p + '%：新倉進場，可順勢；若 OI 轉降則是空頭回補，不追');
+      else if (a.quad.k === 'newshort') parts.push('OI +' + o + '%＋價跌 ' + p + '%：新空進場，續跌機率高，反彈偏空');
+      else if (a.quad.k === 'shortcover') parts.push('OI ' + o + '%＋價漲 ' + p + '%：空頭回補推升，沒有新多，不追多');
+      else if (a.quad.k === 'delev') parts.push('OI ' + o + '%＋價跌 ' + p + '%：去槓桿／強平，常是反轉起點，等止跌訊號');
+    }
+    /* ② 資費極端解讀 */
+    if (a.fp && a.fp.extreme) {
+      if (a.fp.v >= 95) parts.push('資費百分位 ' + a.fp.v.toFixed(0) + '%：擁擠多頭，留意反轉；搭配 OI 下降更可靠');
+      else if (a.fp.v <= 5) parts.push('資費百分位 ' + a.fp.v.toFixed(0) + '%：擁擠空頭，留意軋空反彈；搭配 OI 下降更可靠');
+    }
+    /* ③ OI 高位＋無訊號 */
+    if (a.op && a.op.v >= 90 && !a.sig.length) {
+      parts.push('OI 在近 24h ' + a.op.v.toFixed(0) + '% 高位但無訊號：部位堆積，等方向表態');
+    }
+    if (!parts.length) return null;
+    return parts.join('；') + '。僅供參考，不構成投資建議';
+  };
+
   /* 全市場：只掃 24h 成交額 ≥ $100K 的幣（長尾小幣也進來，不是只做大幣） */
   C.scanAll = function () {
     if (st.dirty) rebuild();
@@ -967,6 +992,9 @@
       rows.push('<b>訊號</b> <span class="k">目前不符合五條規則中的任何一條（OI 暴增需 ΔOI(1h) ≥ +' + OI_SURGE +
         '%；資費極端需百分位 ≥' + FUND_HI + '% 或 ≤' + FUND_LO + '% 且 OI 在近 24h 高位）</span>');
     }
+    /* 動態解讀：依當下數字產生一句可操作的解讀 */
+    const insight = C.insight(a);
+    if (insight) rows.push('<b style="color:#5b8cff">解讀</b> <span class="k" style="color:#5b8cff">' + esc(insight) + '</span>');
     box.innerHTML = '<div><b>' + esc(coin) + '</b> <span class="k">· 訊號強度 ' + a.strength +
       ' · 24h 成交額 $' + U.money(a.vol) + (a.small ? ' · 小幣' : '') + '</span></div>' +
       rows.map(r => '<div>' + r + '</div>').join('');

@@ -932,6 +932,18 @@
       { l: '觸及目標', v: 'T1 ' + a.nTp1 + '／T2 ' + a.nTp2, c: 'up', m: 'T3 ' + a.nTp3 + ' · T4 ' + a.nTp4 + ' · 止損 ' + a.nSl + ' · 逾時 ' + a.nTo }
     ];
     box.innerHTML = rows.map(r => '<div class="kpi"><label>' + r.l + '</label><b class="' + r.c + '">' + r.v + '</b><span class="mini">' + r.m + '</span></div>').join('');
+    /* 動態解讀：依當下數字產生（勝率低但總 R 正＝低勝率高賺賠比…） */
+    const tip = d('odInsight');
+    if (tip) {
+      const msgs = [];
+      if (a.nClosed >= 10) {
+        if (isFinite(a.winRate) && a.winRate < 0.4 && a.sumR > 0) msgs.push('勝率 ' + (a.winRate * 100).toFixed(0) + '% 但總 R 為正（' + r2(a.sumR) + '）：贏的單大、輸的單小，屬於低勝率高賺賠比策略');
+        else if (isFinite(a.winRate) && a.winRate >= 0.6 && a.sumR < 0) msgs.push('勝率 ' + (a.winRate * 100).toFixed(0) + '% 但總 R 為負（' + r2(a.sumR) + '）：贏小輸大，留意止損被拉大或 TP 太近');
+        if (a.nBe > a.nSl * 2 && a.nBe > 5) msgs.push('0.3R 出場 ' + a.nBe + ' 次遠多於止損 ' + a.nSl + ' 次：+0.3R 規則有接住大部分回折');
+        if (a.nTo > a.nClosed * 0.4 && a.nClosed >= 10) msgs.push('逾時平倉占 ' + Math.round(a.nTo / a.nClosed * 100) + '%：訊號在這個時間框走得慢，可考慮放大時間框');
+      }
+      tip.textContent = msgs.length ? msgs.join('；') + '。僅供參考，不構成投資建議' : '';
+    }
     U.text('#odAggMeta', agg(numList()).n ? '全部艙位 ' + agg(numList()).n + ' 筆（方向篩選後）· 平倉 ' + agg(numList()).nClosed + ' 筆' : '尚未有艙位');
     const nowEl = d('odEqNow'); if (nowEl) nowEl.textContent = usd2(a.totalUsd);
     const lg = d('odEqLegend');
