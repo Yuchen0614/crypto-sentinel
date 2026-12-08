@@ -418,6 +418,12 @@
         if (days.length > 1) prev = await getJSON('data/positions-' + days[days.length - 2] + '.json');
         P.snaps = { latest: latest, prev: prev };
         P.rank = P.computeRank(latest, prev);
+        /* 資料品質：每日快照超過 48 小時 → 標「資料過舊」 */
+        if (S.dq && latest && latest.generated_at) {
+          const ts = Date.parse(latest.generated_at);
+          S.dq.stale('psHist', ts, 24 * 3600e3);
+          S.dq.stale('psAddList', ts, 24 * 3600e3);
+        }
       } catch (e) {
         if (add) add.innerHTML = empty('每日部位檔案讀取失敗：' + e.message);
         if (cut) cut.innerHTML = empty('每日部位檔案讀取失敗：' + e.message);
@@ -476,6 +482,11 @@
   P.loadPerf = async function () {
     try { P.perf = await getJSON('data/whale-perf.json'); }
     catch (e) { P.perf = null; P.note = e.message; }
+    /* 資料品質：whale-perf 超過 48 小時 → 標「資料過舊」 */
+    if (S.dq && P.perf && P.perf.generated_at) {
+      const ts = Date.parse(P.perf.generated_at);
+      S.dq.stale('psPerfGrid', ts, 24 * 3600e3);
+    }
     P.perfPanel();
   };
 

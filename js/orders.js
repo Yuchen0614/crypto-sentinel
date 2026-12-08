@@ -519,7 +519,7 @@
       const u = uni[i], c = ctx[i] || {};
       if (!u || !u.name) continue;
       const px = U.num(c.markPx) || U.num(c.midPx);
-      if (!isFinite(px) || px <= 0) continue;
+      if (!isFinite(px) || px <= 0) { if (S.dq) S.dq.px(px, 'orders:' + u.name); continue; }
       const prev = U.num(c.prevDayPx), vol = U.num(c.dayNtlVlm);
       Q[u.name] = {
         coin: u.name, px: px, prev: prev,

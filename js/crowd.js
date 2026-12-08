@@ -151,7 +151,7 @@
         const row = pt.r[idx[coin]];
         if (!row || row.length < 4) continue;
         const oi = row[0], fd = row[1], px = row[3];
-        if (!isFinite(px) || px <= 0) continue;
+        if (!isFinite(px) || px <= 0) { if (S.dq) S.dq.px(px, 'oi-hist:' + coin); continue; }
         const oiu = (isFinite(oi) && oi !== null) ? oi * px : null;
         const s = st.hist[coin] || (st.hist[coin] = { t: [], o: [], p: [], f: [] });
         s.t.push(tms);
@@ -206,7 +206,7 @@
       const u = uni[i], c = ctx[i] || {};
       if (!u || !u.name) continue;
       const px = U.num(c.markPx) || U.num(c.midPx) || U.num(c.oraclePx);
-      if (!isFinite(px) || px <= 0) continue;
+      if (!isFinite(px) || px <= 0) { if (S.dq) S.dq.px(px, 'crowd:' + u.name); continue; }
       const oi = U.num(c.openInterest), vol = U.num(c.dayNtlVlm), prev = U.num(c.prevDayPx);
       const fd = U.num(c.funding);
       const q = { coin: u.name, px: px, prev: prev, szd: u.szDecimals,
