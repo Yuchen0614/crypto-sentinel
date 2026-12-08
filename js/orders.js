@@ -763,6 +763,63 @@
   }
 
   /* ══ 統計（KPI、策略列、損益曲線共用）════════════════ */
+  /* 新舊規則分界：TP1 觸及後停損移「進場 +0.3R」是 2026-11-02 改的（commit e3a2521）。
+     在這之前開倉的艙位用舊規則（TP1→保本），之後用新規則（TP1→+0.3R）。
+     用 entryTs 切分，因為規則是開倉那一刻就決定的。 */
+  const BE_RULE_TS = 1762622400000;  // 2026-11-02T04:00:00Z（台北 12:00，保險起見取當天中段）
+  function ruleOf(p) { return p.entryTs >= BE_RULE_TS ? 'new' : 'old'; }
+  function ruleStats(list) {
+    const closed = list.filter(p => p.exitTs !== null);
+    const w = closed.filter(p => p.usd > 0).length;
+    const sumR = closed.reduce((s, p) => s + p.rNow, 0);
+    const sumUsd = closed.reduce((s, p) => s + p.usd, 0);
+    const fees = closed.length * FEE_RT;
+    return {
+      n: closed.length,
+      winRate: closed.length ? w / closed.length : NaN,
+      avgR: closed.length ? sumR / closed.length : NaN,
+      sumR: sumR,
+      sumUsd: sumUsd,
+      feePct: sumUsd !== 0 ? Math.abs(fees / sumUsd * 100) : (closed.length ? Infinity : 0)
+    };
+  }
+  OD.ruleCompare = function () {
+    const all = ST.pos.filter(p => p.exitTs !== null);
+    const oldL = all.filter(p => ruleOf(p) === 'old'), newL = all.filter(p => ruleOf(p) === 'new');
+    return { old: ruleStats(oldL), new: ruleStats(newL), cutoff: BE_RULE_TS };
+  };
+  function renderRuleCompare() {
+    const box = d('odRuleCompare'); if (!box) return;
+    const rc = OD.ruleCompare();
+    const minN = 20;
+    const enough = rc.old.n >= minN && rc.new.n >= minN;
+    const bar = (label, st, cls) => {
+      const wr = isFinite(st.winRate) ? (st.winRate * 100).toFixed(1) + '%' : '—';
+      const ar = isFinite(st.avgR) ? (st.avgR >= 0 ? '+' : '') + st.avgR.toFixed(2) + 'R' : '—';
+      const sr = (st.sumR >= 0 ? '+' : '') + st.sumR.toFixed(1) + 'R';
+      const w = Math.min(100, Math.max(2, isFinite(st.winRate) ? st.winRate * 100 : 0));
+      return '<div class="od-rc-row" style="display:flex;align-items:center;gap:8px;padding:3px 0;font-size:11px">'
+        + '<span style="min-width:90px">' + label + '</span>'
+        + '<span class="mini" style="min-width:40px">' + st.n + ' 筆</span>'
+        + '<span style="flex:0 0 80px;height:8px;background:#ffffff10;border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:' + w + '%;background:' + (cls === 'new' ? '#0ecb81' : '#5b8cff') + '"></i></span>'
+        + '<span style="min-width:64px">勝率 ' + wr + '</span>'
+        + '<span style="min-width:64px">均R ' + ar + '</span>'
+        + '<span class="' + (st.sumR >= 0 ? 'up' : 'down') + '" style="min-width:70px">總R ' + sr + '</span>'
+        + '</div>';
+    };
+    let verdict = '';
+    if (!enough) {
+      verdict = '<div class="mini" style="margin-top:4px;color:#f5a524">樣本不足（需各 ≥ ' + minN + ' 筆平倉，目前舊 ' + rc.old.n + '、新 ' + rc.new.n + '），尚無法判斷 +0.3R 是否優於保本</div>';
+    } else {
+      const dWr = (rc.new.winRate - rc.old.winRate) * 100;
+      const dR = rc.new.avgR - rc.old.avgR;
+      verdict = '<div class="mini" style="margin-top:4px">新規則勝率 ' + (dWr >= 0 ? '+' : '') + dWr.toFixed(1) + '%、平均 R ' + (dR >= 0 ? '+' : '') + dR.toFixed(2) + 'R'
+        + (dR > 0 ? '，+0.3R 有幫助' : dR < 0 ? '，保本反而較好（樣本內）' : '，兩者差不多') + ' · 僅供參考，不構成投資建議</div>';
+    }
+    box.innerHTML = '<div class="od-rc-head" style="font-size:12px;font-weight:600;margin-bottom:6px;padding:8px 12px 0">規則效果比較：TP1 觸及後停損「保本」vs「+0.3R」（以 2026/11/02 為界）</div>'
+      + '<div style="padding:0 12px 8px">'
+      + bar('舊規則（保本）', rc.old, 'old') + bar('新規則（+0.3R）', rc.new, 'new') + verdict + '</div>';
+  }
   function isWin(p) { return p.usd > 0; }
   function agg(list) {
     const closed = list.filter(p => p.exitTs !== null), live = list.filter(p => p.exitTs === null);
@@ -834,7 +891,7 @@
     renderProgress();
     renderEvents();
     if (softN % 3 === 0) { renderKpis(); renderCurve(); renderPositions(); renderCards(); }
-    if (softN % 6 === 0) { renderStrategies(); renderScan(); }
+    if (softN % 6 === 0) { renderStrategies(); renderScan(); renderRuleCompare(); }
   }
   function renderHead() {
     const n = ST.uniList.length, done = ST.prog.done, ago = ST.lastMeta ? Math.round((Date.now() - ST.lastMeta) / 1000) + ' 秒前' : '尚未取得';
@@ -1189,7 +1246,7 @@
     U.text('#odEvMeta', '開單／平倉即時寫入 · 最新在最上（藍點＝2 分鐘內）');
   }
 
-  function renderAll() { renderSoft(); renderKpis(); renderCurve(); renderStrategies(); renderPositions(); renderCards(); renderScan(); renderParams(); }
+  function renderAll() { renderSoft(); renderKpis(); renderCurve(); renderStrategies(); renderPositions(); renderCards(); renderScan(); renderParams(); renderRuleCompare(); }
 
   /* ══ 主輪詢：報價 7 秒（背景 45 秒）＋ K 線佇列 ════════ */
   async function loopMeta() {
