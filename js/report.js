@@ -1430,7 +1430,14 @@
   function loadTrades() {
     const meta = doc.getElementById('rpTkMeta');
     if (meta) meta.textContent = '正在讀取逐筆報單…';
-    w.fetch('data/trades.json').then(r => {
+    (async () => {
+      // 優先讀壓縮版（GitHub Pages 會自動送 gzip，瀏覽器自動解壓），失敗再退回原始檔
+      try {
+        const r = await fetch('data/trades-lite.json.gz');
+        if (r.ok) return r;
+      } catch (e) {}
+      return fetch('data/trades.json');
+    })().then(r => {
       if (!r.ok) throw new Error('data/trades.json → HTTP ' + r.status);
       return r.json();
     }).then(d => {

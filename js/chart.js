@@ -70,6 +70,8 @@
     startReveal() {
       if (this._rv) cancelAnimationFrame(this._rv);
       const step = () => {
+        // 背景分頁暫停動畫（節省 CPU；恢復前景時由 visibilitychange 補畫）
+        if (document.hidden) { this._rv = null; return; }
         const p = U.clamp((performance.now() - this.revealAt) / 520, 0, 1);
         this.reveal = 1 - Math.pow(1 - p, 3);
         this.draw();
@@ -1287,4 +1289,19 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
+})();
+
+
+/* 背景分頁恢復前景時，強制重繪一次（避免動畫被暫停後畫面停在舊狀態） */
+(function () {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    const c = (window.SENTINEL && SENTINEL.chart) || null;
+    if (c && typeof c.draw === 'function') {
+      // 補畫一次，並重新啟動 reveal 動畫（若有的話）
+      if (typeof c.startReveal === 'function' && c.reveal < 1) c.startReveal();
+      else c.draw();
+    }
+  });
 })();
