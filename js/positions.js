@@ -479,6 +479,60 @@
     }
   };
 
+  /* ══════════ 2d. 近 7 天共識度／擁擠度走勢（positions-summary.json）══════════ */
+  P.summary = null;
+  P.summaryPanel = function () {
+    const box = $('psSummary'); if (!box) return;
+    const meta = $('psSummaryMeta');
+    const d = P.summary;
+    if (!d || !d.days || !d.days.length) {
+      if (meta) meta.textContent = '尚無彙總資料';
+      box.innerHTML = empty('positions-summary.json 還沒產生（snapshot_positions.py 每天快照時會自動更新）');
+      return;
+    }
+    if (meta) meta.textContent = '近 ' + d.count + ' 天（' + dayTxt(d.days[0]) + ' → ' + dayTxt(d.days[d.count - 1]) + '）· ' + Object.keys(d.coins).length + ' 個幣';
+    /* 只畫「有規模」的幣：取最新一天總名前 12 名（用共識度資料筆數當代理指標不準，
+       所以直接從最新快照拿 total，這裡改用 cons 陣列長度 ≥ 2 且有變化的） */
+    const rows = Object.keys(d.coins).map(coin => {
+      const c = d.coins[coin];
+      return { coin: coin, cons: c.cons, crowd: c.crowd, cons_chg: c.cons_chg, crowd_chg: c.crowd_chg };
+    }).filter(x => x.cons.length >= 2);
+    /* 依 |共識度變化| 排序，取前 12 個（變化大的才有看頭） */
+    rows.sort((a, b) => Math.abs(b.cons_chg || 0) - Math.abs(a.cons_chg || 0));
+    const shown = rows.slice(0, 12);
+    if (!shown.length) { box.innerHTML = empty('歷史不足（需要 ≥ 2 天快照）'); return; }
+    /* 自繪 SVG 走勢：每個幣兩條線（共識度實線、擁擠度虛線），0~100% 固定刻度 */
+    const W = 300, H = 44, PAD = 2;
+    const mkLine = (arr, key) => {
+      const pts = arr.filter(x => x.v !== null && x.v !== undefined);
+      if (pts.length < 2) return '';
+      const n = arr.length;
+      return pts.map((p, i) => {
+        const x = PAD + (arr.indexOf(p) / (n - 1)) * (W - PAD * 2);
+        const y = H - PAD - p.v * (H - PAD * 2);
+        return (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1);
+      }).join(' ');
+    };
+    box.innerHTML = shown.map(x => {
+      const cc = x.cons_chg, cr = x.crowd_chg;
+      return '<div class="ps-sumrow" style="display:flex;align-items:center;gap:10px;padding:4px 12px;border-bottom:1px solid #ffffff08" title="' + esc(x.coin + '：近 ' + d.count + ' 天共識度 ' + (cc !== null ? sp(cc * 100, 1) : '—')
+        + '、擁擠度 ' + (cr !== null ? sp(cr * 100, 1) : '—') + '（實線＝共識度，虛線＝擁擠度）') + '">'
+        + '<span style="flex:0 0 60px;font-weight:600">' + esc(x.coin) + '</span>'
+        + '<svg style="flex:1;height:36px;min-width:0" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">'
+        + '<path d="' + mkLine(x.cons, 'cons') + '" fill="none" stroke="#5b8cff" stroke-width="1.5"/>'
+        + '<path d="' + mkLine(x.crowd, 'crowd') + '" fill="none" stroke="#f5a524" stroke-width="1.2" stroke-dasharray="3,2"/>'
+        + '</svg>'
+        + '<span class="' + cls(cc) + '" style="flex:0 0 64px;text-align:right;font-size:11px" title="共識度變化">' + (cc !== null ? sp(cc * 100, 1) : '—') + '</span>'
+        + '<span class="' + cls(cr) + '" style="flex:0 0 64px;text-align:right;font-size:11px" title="擁擠度變化">' + (cr !== null ? sp(cr * 100, 1) : '—') + '</span>'
+        + '</div>';
+    }).join('');
+  };
+  P.loadSummary = async function () {
+    try { P.summary = await getJSON('data/positions-summary.json'); }
+    catch (e) { P.summary = null; }
+    P.summaryPanel();
+  };
+
   P.loadPerf = async function () {
     try { P.perf = await getJSON('data/whale-perf.json'); }
     catch (e) { P.perf = null; P.note = e.message; }
@@ -694,6 +748,7 @@
     P.all();
     P.loadDaily();
     P.loadPerf();
+    P.loadSummary();
     // 即時事件與表格：2 秒重畫一次（背景分頁降頻，但不停更）
     let t = 0;
     setInterval(() => { t++; if (document.hidden && t % 5 !== 0) return; paint(); }, 2000);

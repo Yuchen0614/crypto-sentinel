@@ -203,6 +203,61 @@ def summarize(wallets_state):
     }, coins
 
 
+def update_summary():
+    """data/positions-summary.json：每個錢包／每個幣最近 7 天的彙總（由每日快照計算）。
+    歷史不足 7 天就照實際天數，不補假資料。"""
+    snaps = []
+    for fn in sorted(os.listdir(DATA)):
+        if fn.startswith("positions-") and fn.endswith(".json") and fn != "positions-daily.json" and fn != "positions-summary.json":
+            day = fn[len("positions-"):-len(".json")]
+            if len(day) == 10 and day[4] == "-":
+                snaps.append(day)
+    snaps = snaps[-7:]
+    if not snaps:
+        return None
+    wl_agg = {}    # addr → {name, net[], adds, cuts, max_day}
+    coin_agg = {}  # coin → {cons[], crowd[]}
+    for day in snaps:
+        try:
+            with open(os.path.join(DATA, "positions-%s.json" % day), encoding="utf-8") as f:
+                doc = json.load(f)
+        except Exception:
+            continue
+        for addr, w in (doc.get("wallets") or {}).items():
+            net = sum((p["usd"] if p["side"] == "long" else -p["usd"]) for p in w.get("pos") or [])
+            a = wl_agg.setdefault(addr, {"name": w.get("name") or addr[:10], "net": [], "adds": 0, "cuts": 0, "max_day": 0.0, "max_day_date": ""})
+            a["net"].append({"date": day, "v": round(net, 2)})
+        for c in doc.get("coins") or []:
+            ca = coin_agg.setdefault(c["coin"], {"cons": [], "crowd": []})
+            ca["cons"].append({"date": day, "v": c.get("consensus")})
+            ca["crowd"].append({"date": day, "v": c.get("crowding")})
+    # 錢包：加倉/減倉次數、最大單日變化
+    for addr, a in wl_agg.items():
+        for i in range(1, len(a["net"])):
+            d = a["net"][i]["v"] - a["net"][i - 1]["v"]
+            if d > 1000:
+                a["adds"] += 1
+            elif d < -1000:
+                a["cuts"] += 1
+            if abs(d) > abs(a["max_day"]):
+                a["max_day"] = round(d, 2)
+                a["max_day_date"] = a["net"][i]["date"]
+        a["net7"] = round(a["net"][-1]["v"] - a["net"][0]["v"], 2) if len(a["net"]) >= 2 else 0.0
+    # 幣：共識度/擁擠度變化（最後一天 − 第一天）
+    for coin, ca in coin_agg.items():
+        cons = [x["v"] for x in ca["cons"] if x["v"] is not None]
+        crowd = [x["v"] for x in ca["crowd"] if x["v"] is not None]
+        ca["cons_chg"] = round(cons[-1] - cons[0], 4) if len(cons) >= 2 else None
+        ca["crowd_chg"] = round(crowd[-1] - crowd[0], 4) if len(crowd) >= 2 else None
+    return {
+        "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "days": snaps,
+        "count": len(snaps),
+        "wallets": wl_agg,
+        "coins": coin_agg,
+    }
+
+
 def write_json(path, obj):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -357,6 +412,11 @@ def main():
     write_json(out_day, snapshot)
     daily = update_daily(day, totals, wl_state, names)
     write_json(DAILY, daily)
+    summary = update_summary()
+    if summary:
+        sp = os.path.join(DATA, "positions-summary.json")
+        write_json(sp, summary)
+        print("彙總 %s：%d 天 · %d 錢包 · %d 幣" % (os.path.relpath(sp, HERE), summary["count"], len(summary["wallets"]), len(summary["coins"])), flush=True)
     print("\n寫出 %s（%.0f KB）" % (os.path.relpath(out_day, HERE), os.path.getsize(out_day) / 1024))
     print("更新 %s：累積 %d 天（%s）" % (os.path.relpath(DAILY, HERE), daily["count"],
                                        " ".join(daily["days"][-5:])))
