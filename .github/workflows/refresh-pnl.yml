@@ -26,8 +26,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: pnl-progress-${{ github.run_id }}
+          restore-keys: |
+            pnl-progress-
+
       - name: 抓取近 24 小時已實現盈虧
-        run: python3 scripts/fetch_pnl.py --hours 24
+        run: python3 scripts/fetch_pnl.py --hours 24 --resume
 
       - name: 有變更才提交
         run: |
