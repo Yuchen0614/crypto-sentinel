@@ -17,14 +17,33 @@
 
   /* ── 底層抓取 ─────────────────────────────────────── */
   async function jget(url, timeout) {
-    const ac = new AbortController();
-    const to = setTimeout(() => ac.abort(), timeout || 12000);
-    try {
-      const r = await fetch(url, { signal: ac.signal, cache: 'no-store' });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const t = await r.text();
-      return JSON.parse(t);
-    } finally { clearTimeout(to); }
+    const backoffs = [2, 4, 8, 16];
+    let attempt = 0;
+    while (attempt <= backoffs.length) {
+      const ac = new AbortController();
+      const to = setTimeout(() => ac.abort(), timeout || 12000);
+      try {
+        const r = await fetch(url, { signal: ac.signal, cache: 'no-store' });
+        if (r.status === 429 && attempt < backoffs.length) {
+          const wait = backoffs[attempt] * 1000;
+          attempt++;
+          S.errors.push('jget 429 → 退避 ' + backoffs[attempt - 1] + 's（第 ' + attempt + ' 次）' + url.slice(0, 80));
+          await new Promise(res => setTimeout(res, wait));
+          continue;
+        }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const t = await r.text();
+        return JSON.parse(t);
+      } catch (e) {
+        if (attempt === backoffs.length) {
+          S.errors.push('jget 失敗: ' + e.message + ' ' + url.slice(0, 80));
+          throw e;
+        }
+        attempt++;
+        await new Promise(res => setTimeout(res, 1500 * attempt));
+      } finally { clearTimeout(to); }
+    }
+    throw new Error('jget retries exhausted');
   }
   api.jget = jget;
 
@@ -122,6 +141,8 @@
         });
       }
       if (!list.length) throw new Error('binance empty');
+      /* 資料品質：價格 ≤ 0 或 NaN 的幣不要顯示（壞資料擋掉） */
+      if (S.dq) list.forEach(t => { if (t.price !== null && (!isFinite(t.price) || t.price <= 0)) { S.dq.px(t.price, t.symbol); t.price = null; } });
       list.sort((a, b) => b.quoteVolume - a.quoteVolume);
       api.health.spot = 'ok'; api.health.lastOk = Date.now(); api.health.failures = 0;
       api.source = 'Binance 現貨';
