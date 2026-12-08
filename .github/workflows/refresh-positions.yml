@@ -41,5 +41,7 @@ jobs:
             echo "沒有變更，略過提交"
           else
             git commit -m "chore: refresh daily positions snapshot ($(date -u +%Y-%m-%d))"
-            git push
+            for i in 1 2 3 4 5; do
+              git pull --rebase origin main && git push && break || sleep 15
+            done
           fi
