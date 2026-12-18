@@ -1431,16 +1431,20 @@
     const meta = doc.getElementById('rpTkMeta');
     if (meta) meta.textContent = '正在讀取逐筆報單…';
     (async () => {
-      // 優先讀壓縮版（GitHub Pages 會自動送 gzip，瀏覽器自動解壓），失敗再退回原始檔
-      try {
-        const r = await fetch('data/trades-lite.json.gz');
-        if (r.ok) return r;
-      } catch (e) {}
-      return fetch('data/trades.json');
-    })().then(r => {
-      if (!r.ok) throw new Error('data/trades.json → HTTP ' + r.status);
-      return r.json();
-    }).then(d => {
+      /* 直接讀 trades.json：GitHub Pages 傳輸時本來就會 gzip 壓縮。
+         不要 fetch .json.gz 檔——那是原始壓縮檔、沒有 Content-Encoding，
+         瀏覽器不會自動解壓，r.json() 會直接解析失敗（曾因此整區壞掉）。
+         解析失敗也要退回備援檔，所以 fetch 與 parse 必須包在同一個 try 裡。 */
+      let lastErr = null;
+      for (const url of ['data/trades.json', 'data/trades-lite.json']) {
+        try {
+          const r = await fetch(url);
+          if (!r.ok) throw new Error(url + ' → HTTP ' + r.status);
+          return await r.json();
+        } catch (e) { lastErr = e; }
+      }
+      throw lastErr || new Error('data/trades.json 讀不到');
+    })().then(d => {
       TKS.d = d; TKS.err = null;
       TKS.list = ((d && d.strategies) || []).slice().sort((a, b) => (U.num(a.order) || 0) - (U.num(b.order) || 0));
       const w2 = (d && d.universe && Array.isArray(d.universe.windows) && d.universe.windows.length)

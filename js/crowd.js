@@ -860,6 +860,7 @@
   }
 
   function renderFoot(extra) {
+    extra = extra || '';
     const a = C.meta();
     const nc = ui.list.filter(x => x.sig.length).length;
     const el = $('#cwFoot');
